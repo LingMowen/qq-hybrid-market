@@ -1,31 +1,121 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/LingMowen/qq-hybrid-market/schema/market.schema.json",
-  "title": "qq-hybrid 插件的 market.json",
-  "description": "只放市场需要、而框架不需要的信息。整个文件可选。",
+  "title": "qq-hybrid 市场索引（qqh-market-v2）",
+  "description": "市场只保存索引。每条记录用 repo / ref / path 指向插件在作者自己仓库里的位置，市场仓库不保存任何插件代码。",
   "type": "object",
+  "required": ["format", "store", "plugins"],
+  "additionalProperties": false,
   "properties": {
-    "tags": {
+    "format": {
+      "const": "qqh-market-v2",
+      "description": "格式版本。v1 是「代码托管在市场仓库里」的旧格式，已废弃。"
+    },
+    "store": {
+      "type": "string",
+      "maxLength": 60,
+      "description": "市场名，展示用。"
+    },
+    "notice": {
+      "type": "string",
+      "maxLength": 600,
+      "description": "给用户的提醒，客户端的市场页会原样显示。"
+    },
+    "updated": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "description": "清单最后修改日期，由 gen-index 自动写入。"
+    },
+    "plugins": {
       "type": "array",
-      "minItems": 1,
-      "maxItems": 6,
-      "items": { "type": "string", "minLength": 1, "maxLength": 12 },
-      "description": "分类标签，中文优先，用于筛选。"
-    },
-    "minFramework": {
-      "type": "string",
-      "pattern": "^\\d+\\.\\d+\\.\\d+$",
-      "description": "最低要求的框架版本。用了新版接口就如实写。"
-    },
-    "summary": {
-      "type": "string",
-      "maxLength": 80,
-      "description": "覆盖列表里显示的一句话；不写就取 plugin.json 的 description 第一句。"
-    },
-    "verified": {
-      "type": "boolean",
-      "description": "维护者审核标记。投稿者不要写，写了也会被改。"
+      "description": "按 id 升序排列，顺序由 gen-index 保证。",
+      "items": { "$ref": "#/definitions/plugin" }
     }
   },
-  "additionalProperties": false
+  "definitions": {
+    "plugin": {
+      "type": "object",
+      "required": ["id", "title", "author", "version", "summary", "repo"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$",
+          "description": "插件标识，必须与插件 plugin.json 里的 name 一致，全库唯一。"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "给人看的中文名。"
+        },
+        "author": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "作者署名或 GitHub 用户名。"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$",
+          "description": "本条索引声称的版本。必须与作者仓库里 plugin.json 的 version 一致，否则客户端会拒绝安装。"
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "一句话说明，列表里显示。"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "详细说明，详情页显示。"
+        },
+        "tags": {
+          "type": "array",
+          "maxItems": 6,
+          "items": { "type": "string", "maxLength": 12 },
+          "description": "分类标签，最多 6 个。"
+        },
+        "minFramework": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+$",
+          "description": "要求的最低框架版本。低于它的框架会跳过并提示升级。"
+        },
+        "repo": {
+          "type": "string",
+          "pattern": "^(https://|git@)",
+          "description": "插件所在仓库地址，必须是作者自己的仓库，不能指向市场仓库自身。"
+        },
+        "ref": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._/-]{1,80}$",
+          "description": "分支、tag 或提交 SHA。省略表示仓库默认分支。推荐填版本 tag，这样作者发新版不会让老索引悄悄变内容。"
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._/-]+$",
+          "description": "插件目录在仓库里的相对路径（如 plugins/word-filter）。省略表示仓库根目录就是插件目录。"
+        },
+        "entry": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]+$",
+          "default": "index.mjs",
+          "description": "入口文件名，相对 path，只能是单段文件名。"
+        },
+        "license": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "许可证标识，如 MIT。省略表示未声明。"
+        },
+        "homepage": {
+          "type": "string",
+          "pattern": "^https://",
+          "description": "插件主页或文档地址。"
+        },
+        "verified": {
+          "type": "boolean",
+          "default": false,
+          "description": "维护者审阅过代码后手动改为 true。它只表示「有人看过」，不表示安全保证。"
+        }
+      }
+    }
+  }
 }

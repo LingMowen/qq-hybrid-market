@@ -1,8 +1,8 @@
-name: 校验市场
+name: validate
 
 on:
   push:
-    branches: [master, main]
+    branches: [main]
   pull_request:
 
 jobs:
@@ -10,18 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-
-      # 索引必须与目录一致：改了代码没重新生成 index.json 的，这里就会挂
-      - name: 索引与目录一致
-        run: node scripts/gen-index.mjs --check
-
-      - name: 校验字段与结构
-        run: node scripts/validate.mjs
-
-      # 危险写法：有高危项退出码为 1，警告只打印不拦
-      - name: 扫描危险写法
-        run: node scripts/scan.mjs
+          node-version: '20'
+      - name: 校验清单
+        run: npm test

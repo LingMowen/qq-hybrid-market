@@ -1,187 +1,174 @@
-// 校验整个市场是否自洽。CI 在每次 PR 上跑它，本地提交前也应该跑。
-//
-// 检查分两档：
-//   错误 → 退出码 1，PR 不许合（结构错、索引与目录不一致、id 冲突、字段非法）
-//   警告 → 只打印，不拦（代码里出现 child_process 这类，由 scan.mjs 更细地看）
-//
-// 用法：node scripts/validate.mjs
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
-import { ROOT, findPlugins, dirFingerprint, dirBytes, readJson, listFiles } from './lib.mjs';
+/**
+ * 校验 index.json 本身——它个清单，不是插件代码。
+ *
+ * 这里能查的只有「索引这一侧」的事实：字段齐不齐、格式对不对、
+ * id 有没有重复、repo 是不是指向了市场自己。
+ * 插件真正的代码质量、危险调用、能不能跑，市场这一侧**查不了也不该假装查**，
+ * 那是审阅的人要自己看的事（见 docs/review-guide.md）。
+ */
+import { existsSync } from 'node:fs';
+import { INDEX_FILE, MARKET_FORMAT, SELF_REPO_HINTS, readJson, die, ok } from './lib.mjs';
 
-const errors = [];
-const warns = [];
-const err = (m) => errors.push(m);
-const warn = (m) => warns.push(m);
-
-const INDEX_PATH = join(ROOT, 'index.json');
-
-// 准入限制集中写在 policy.json，改门禁只改一处；文件缺失时用保守默认值
-const POLICY = readJson(join(ROOT, 'policy.json')) ?? {};
-const LIMITS = { maxFiles: 80, maxBytes: 1048576, maxTags: 6, ...(POLICY.limits ?? {}) };
-const CHECKS = { requireReadme: true, requireMarketJson: false, ...(POLICY.checks ?? {}) };
-
-// GitHub 用户名的实际规则：1-39 位，字母数字与连字符，不能以连字符开头
-const AUTHOR_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
-// 插件 id：小写字母数字与连字符，2-40 位，不能以连字符开头或结尾
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$/;
 const SEMVER_RE = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
+const MIN_FRAMEWORK_RE = /^\d+\.\d+\.\d+$/;
+const REF_RE = /^[A-Za-z0-9._/-]{1,80}$/;
+const PATH_RE = /^[A-Za-z0-9._/-]+$/;
+const ENTRY_RE = /^[A-Za-z0-9._-]+$/;
+const TAG_RE = /^.{1,12}$/;
 
-// ─── 1. 索引本身 ─────────────────────────────────────────────
-if (!existsSync(INDEX_PATH)) {
-  err('仓库根缺少 index.json');
-} else {
-  let index;
-  try {
-    index = JSON.parse(readFileSync(INDEX_PATH, 'utf8'));
-  } catch (e) {
-    err(`index.json 不是合法 JSON：${e.message}`);
+/** 允许出现在条目里的键。多出来的键一律报错，防止悄悄塞进没人看的字段。 */
+const ALLOWED_KEYS = new Set([
+  'id', 'title', 'author', 'version', 'summary', 'description', 'tags',
+  'minFramework', 'repo', 'ref', 'path', 'entry', 'license', 'homepage', 'verified',
+]);
+
+export function validateIndex(index) {
+  const problems = [];
+
+  if (!index || typeof index !== 'object' || Array.isArray(index)) {
+    return ['index.json 顶层必须是一个对象'];
+  }
+  if (index.format !== MARKET_FORMAT) {
+    problems.push(`format 必须是 "${MARKET_FORMAT}"（现在是 ${JSON.stringify(index.format)}）；v1 的「代码托管在市场仓库」格式已废弃`);
+  }
+  if (typeof index.store !== 'string' || !index.store.trim()) {
+    problems.push('store 必须是非空字符串');
+  } else if (index.store.length > 60) {
+    problems.push(`store 太长（${index.store.length} > 60）`);
+  }
+  if (index.notice !== undefined) {
+    if (typeof index.notice !== 'string') problems.push('notice 必须是字符串');
+    else if (index.notice.length > 600) problems.push(`notice 太长（${index.notice.length} > 600）`);
+  }
+  if (index.updated !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(String(index.updated))) {
+    problems.push('updated 必须是 YYYY-MM-DD');
+  }
+  if (!Array.isArray(index.plugins)) {
+    problems.push('plugins 必须是数组');
+    return problems;
   }
 
-  if (index) {
-    if (index.format !== 'qqh-market-v1') err(`index.format 必须是 "qqh-market-v1"，实际 "${index.format}"`);
-    if (typeof index.store !== 'string' || !index.store.trim()) err('index.store 必须是非空字符串');
-    if (!Array.isArray(index.plugins)) err('index.plugins 必须是数组');
+  const seen = new Map();
+  index.plugins.forEach((p, i) => {
+    const at = `plugins[${i}]${p && p.id ? ` (${p.id})` : ''}`;
 
-    const list = Array.isArray(index.plugins) ? index.plugins : [];
+    if (!p || typeof p !== 'object' || Array.isArray(p)) {
+      problems.push(`${at} 必须是对象`);
+      return;
+    }
 
-    // ─── 2. 逐条字段 ───────────────────────────────────────
-    const seenId = new Map();
-    const seenPath = new Map();
+    for (const key of Object.keys(p)) {
+      if (!ALLOWED_KEYS.has(key)) problems.push(`${at} 有未知字段 ${key}`);
+    }
 
-    list.forEach((p, i) => {
-      const at = `plugins[${i}]${p && p.id ? `（${p.id}）` : ''}`;
+    for (const key of ['id', 'title', 'author', 'version', 'summary', 'repo']) {
+      if (typeof p[key] !== 'string' || !p[key].trim()) problems.push(`${at} 缺必填字段 ${key}`);
+    }
 
-      for (const key of ['id', 'title', 'author', 'path', 'version', 'entry', 'summary', 'description', 'sha256']) {
-        if (typeof p?.[key] !== 'string' || !p[key]) err(`${at} 缺少字符串字段 ${key}`);
-      }
-
-      if (typeof p?.id === 'string' && !ID_RE.test(p.id)) {
-        err(`${at} id 不合法：只允许小写字母、数字、连字符，2-40 位，且不能以连字符开头或结尾`);
-      }
-      if (typeof p?.author === 'string' && !AUTHOR_RE.test(p.author)) {
-        err(`${at} author 不像 GitHub 用户名（字母数字与连字符，1-39 位）`);
-      }
-      if (typeof p?.version === 'string' && !SEMVER_RE.test(p.version)) {
-        err(`${at} version 必须是语义化版本（如 1.2.0），实际 "${p.version}"`);
-      }
-      if (typeof p?.minFramework === 'string' && !SEMVER_RE.test(p.minFramework)) {
-        err(`${at} minFramework 必须是语义化版本，实际 "${p.minFramework}"`);
-      }
-      if (typeof p?.verified !== 'boolean') err(`${at} verified 必须是布尔值`);
-      if (!Array.isArray(p?.tags)) err(`${at} tags 必须是数组`);
-      else if (p.tags.some((t) => typeof t !== 'string' || !t.trim())) err(`${at} tags 里有空值或非字符串`);
-      if (typeof p?.sha256 === 'string' && !/^[0-9a-f]{64}$/.test(p.sha256)) {
-        err(`${at} sha256 必须是 64 位小写十六进制`);
-      }
-
-      // path 必须与 author/id 对上，防止「索引说在 A 名下、目录却在 B 名下」
-      const expect = p?.author && p?.id ? `plugins/${p.author}/${p.id}` : null;
-      if (expect && p?.path !== expect) err(`${at} path 应为 "${expect}"，实际 "${p.path}"`);
-
-      if (p?.id) {
-        if (seenId.has(p.id)) err(`${at} id 与 ${seenId.get(p.id)} 重复（id 必须全局唯一）`);
-        else seenId.set(p.id, at);
-      }
-      if (p?.path) {
-        if (seenPath.has(p.path)) err(`${at} path 与 ${seenPath.get(p.path)} 重复`);
-        else seenPath.set(p.path, at);
-      }
-    });
-
-    // ─── 3. 排序（HACS 同款：条目必须有序，diff 才看得清）────
-    for (let i = 1; i < list.length; i += 1) {
-      const a = list[i - 1]?.id ?? '';
-      const b = list[i]?.id ?? '';
-      if (a > b) {
-        err(`index.plugins 未按 id 升序排列：第 ${i} 条 "${a}" 排在了 "${b}" 前面（执行 node scripts/gen-index.mjs 会重排）`);
-        break;
+    if (typeof p.id === 'string') {
+      if (!ID_RE.test(p.id)) {
+        problems.push(`${at} id 不合法（小写字母数字与连字符，2-40 位，首尾不能是连字符）`);
+      } else if (seen.has(p.id)) {
+        problems.push(`${at} id 与 plugins[${seen.get(p.id)}] 重复`);
+      } else {
+        seen.set(p.id, i);
       }
     }
-  }
-}
 
-// ─── 4. 目录与索引互相对得上 ────────────────────────────────
-const found = findPlugins();
-const indexed = new Set();
-if (existsSync(INDEX_PATH)) {
-  try {
-    for (const p of JSON.parse(readFileSync(INDEX_PATH, 'utf8')).plugins ?? []) indexed.add(p.path);
-  } catch {
-    /* 上面已经报过语法错 */
-  }
-}
-
-for (const p of found) {
-  const at = p.relPath;
-
-  if (!p.plugin) {
-    err(`${at} 缺少 plugin.json`);
-    continue;
-  }
-  if (p.plugin.name !== p.id) {
-    err(`${at} plugin.json 的 name 是 "${p.plugin.name}"，必须与目录名 "${p.id}" 一致`);
-  }
-  if (!p.plugin.version || !SEMVER_RE.test(p.plugin.version)) {
-    err(`${at} plugin.json 的 version 必须是语义化版本`);
-  }
-  const entry = p.plugin.entry ?? 'index.mjs';
-  if (!existsSync(join(p.dir, entry))) err(`${at} 入口文件 ${entry} 不存在`);
-  if (CHECKS.requireReadme !== false && !existsSync(join(p.dir, 'README.md'))) {
-    err(`${at} 缺少 README.md（装之前别人得知道它是干什么的）`);
-  }
-  if (CHECKS.requireMarketJson === true && !p.market) {
-    err(`${at} 缺少 market.json（本市场要求提供标签与最低框架版本）`);
-  }
-
-  // 体积与条目数上限：插件是往别人机器上装的，几十兆的包不该走市场
-  const files = listFiles(p.dir);
-  if (files.length > LIMITS.maxFiles) {
-    err(`${at} 有 ${files.length} 个文件，超过上限 ${LIMITS.maxFiles}`);
-  }
-  const bytes = dirBytes(p.dir);
-  if (bytes > LIMITS.maxBytes) {
-    err(`${at} 体积 ${Math.round(bytes / 1024)}KB，超过上限 ${Math.round(LIMITS.maxBytes / 1024)}KB`);
-  }
-  if (Array.isArray(p.market?.tags) && p.market.tags.length > LIMITS.maxTags) {
-    err(`${at} market.json 的 tags 有 ${p.market.tags.length} 个，超过上限 ${LIMITS.maxTags}`);
-  }
-
-  // 索引里登记的指纹要跟现在的代码一致，否则说明「改了代码没重新生成索引」
-  const declared = JSON.parse(readFileSync(INDEX_PATH, 'utf8')).plugins?.find((x) => x.path === at);
-  if (declared && declared.sha256 !== dirFingerprint(p.dir)) {
-    err(`${at} 代码已改动但索引没更新（sha256 对不上），执行 node scripts/gen-index.mjs 后一起提交`);
-  }
-
-  // 插件目录里不该出现的东西
-  for (const rel of listFiles(p.dir)) {
-    const base = rel.split('/').pop() ?? rel;
-    if (/^\.env/.test(base) || /\.(pem|key|p12|pfx)$/i.test(base)) {
-      err(`${at} 里有疑似凭据文件 ${rel}，插件包里不能带密钥`);
+    if (typeof p.version === 'string' && !SEMVER_RE.test(p.version)) {
+      problems.push(`${at} version 不是语义化版本：${p.version}`);
     }
-    if (/node_modules\//.test(rel)) warn(`${at} 里有 node_modules，插件应当零依赖`);
+    if (typeof p.title === 'string' && p.title.length > 40) {
+      problems.push(`${at} title 太长（${p.title.length} > 40）`);
+    }
+    if (typeof p.author === 'string' && p.author.length > 60) {
+      problems.push(`${at} author 太长（${p.author.length} > 60）`);
+    }
+    if (typeof p.summary === 'string' && p.summary.length > 120) {
+      problems.push(`${at} summary 太长（${p.summary.length} > 120）`);
+    }
+    if (p.description !== undefined) {
+      if (typeof p.description !== 'string') problems.push(`${at} description 必须是字符串`);
+      else if (p.description.length > 500) problems.push(`${at} description 太长（${p.description.length} > 500）`);
+    }
+
+    if (p.tags !== undefined) {
+      if (!Array.isArray(p.tags)) problems.push(`${at} tags 必须是数组`);
+      else {
+        if (p.tags.length > 6) problems.push(`${at} tags 超过 6 个`);
+        for (const t of p.tags) {
+          if (typeof t !== 'string' || !TAG_RE.test(t)) problems.push(`${at} tag 不合法：${JSON.stringify(t)}`);
+        }
+      }
+    }
+
+    if (p.minFramework !== undefined && !MIN_FRAMEWORK_RE.test(String(p.minFramework))) {
+      problems.push(`${at} minFramework 必须是 x.y.z`);
+    }
+
+    if (typeof p.repo === 'string') {
+      if (!/^(https:\/\/|git@)/.test(p.repo)) {
+        problems.push(`${at} repo 必须是 https:// 或 git@ 开头的仓库地址`);
+      }
+      for (const hint of SELF_REPO_HINTS) {
+        if (p.repo.toLowerCase().includes(hint)) {
+          problems.push(`${at} repo 指向了市场仓库自身（含 "${hint}"）——市场不托管插件代码，这里应该填作者自己的仓库`);
+          break;
+        }
+      }
+    }
+
+    if (p.ref !== undefined && !REF_RE.test(String(p.ref))) {
+      problems.push(`${at} ref 只能是分支/tag/SHA（字母数字与 . _ / -）`);
+    }
+
+    if (p.path !== undefined) {
+      const path = String(p.path);
+      if (!PATH_RE.test(path)) {
+        problems.push(`${at} path 只能含字母数字与 . _ / -`);
+      } else if (path.startsWith('/')) {
+        problems.push(`${at} path 必须是相对路径（不能以 / 开头）`);
+      } else if (path.split('/').includes('..')) {
+        problems.push(`${at} path 不能含 ..`);
+      }
+    }
+
+    if (p.entry !== undefined && !ENTRY_RE.test(String(p.entry))) {
+      problems.push(`${at} entry 只能是单段文件名`);
+    }
+
+    if (p.license !== undefined) {
+      if (typeof p.license !== 'string') problems.push(`${at} license 必须是字符串`);
+      else if (p.license.length > 30) problems.push(`${at} license 太长`);
+    }
+
+    if (p.homepage !== undefined && !/^https:\/\//.test(String(p.homepage))) {
+      problems.push(`${at} homepage 必须以 https:// 开头`);
+    }
+
+    if (p.verified !== undefined && typeof p.verified !== 'boolean') {
+      problems.push(`${at} verified 必须是布尔值`);
+    }
+  });
+
+  return problems;
+}
+
+// ── CLI ──────────────────────────────────────────────────
+//
+// 用文件名判断是不是被直接执行，而不是比较 import.meta.url：
+// Windows 上路径会被百分号编码（E:/%E7%BC%96...），字符串永远对不上，
+// 结果 CLI 段静默跳过、CI 里什么都不校（踩过）。
+const invokedDirectly = process.argv[1] && /validate\.mjs$/.test(process.argv[1]);
+if (invokedDirectly || process.argv.includes('--cli')) {
+  if (!existsSync(INDEX_FILE)) die(`找不到 ${INDEX_FILE}`);
+  const index = readJson(INDEX_FILE);
+  const problems = validateIndex(index);
+  if (problems.length > 0) {
+    console.error(`✗ index.json 有 ${problems.length} 处问题：`);
+    for (const p of problems) console.error(`  · ${p}`);
+    process.exit(1);
   }
+  ok(`index.json 校验通过（${index.plugins.length} 条，格式 ${index.format}）`);
 }
-
-for (const p of found) {
-  if (!indexed.has(p.relPath)) err(`${p.relPath} 没有登记进 index.json（执行 node scripts/gen-index.mjs）`);
-}
-
-// ─── 5. 输出 ───────────────────────────────────────────────
-const W = (arr) => arr.forEach((m) => console.log(`  - ${m}`));
-
-console.log(`扫描插件目录：${found.length} 个`);
-
-if (warns.length) {
-  console.log(`\n⚠ 警告 ${warns.length} 条（不拦截）：`);
-  W(warns);
-}
-
-if (errors.length) {
-  console.log(`\n✗ 错误 ${errors.length} 条：`);
-  W(errors);
-  console.log('\n校验未通过。');
-  process.exit(1);
-}
-
-console.log('\n✓ 校验通过');

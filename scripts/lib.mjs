@@ -1,108 +1,60 @@
-// 生成索引、校验、扫描、打包共用的小工具。
-//
-// 这里刻意不引入任何第三方依赖：市场仓库会被别人 fork 后在自己的 CI 里跑，
-// 多一个依赖就多一处装不上的可能。
-import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
-import { createHash } from 'node:crypto';
-import { join, relative, dirname, sep } from 'node:path';
+/**
+ * 市场脚本的公共工具。
+ *
+ * 市场只放索引，所以这里**没有**任何「读插件目录」「算目录指纹」的能力——
+ * 那些函数和 plugins/ 一起删掉了。留着它们只会让人以为市场还托管代码。
+ */
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** 仓库根（scripts/ 的上一级）。 */
 export const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
+export const INDEX_FILE = join(ROOT, 'index.json');
 
-/** 插件根目录。 */
-export const PLUGINS_DIR = join(ROOT, 'plugins');
-
-/** 递归列文件，返回相对插件目录的 POSIX 路径数组（已排序）。 */
-export function listFiles(dir, base = dir) {
-  const out = [];
-  for (const name of readdirSync(dir).sort()) {
-    // .git 里全是对象库，node_modules 是依赖，都不算插件内容
-    if (name === '.git' || name === 'node_modules' || name === '.DS_Store') continue;
-    const full = join(dir, name);
-    const st = statSync(full);
-    if (st.isDirectory()) out.push(...listFiles(full, base));
-    else if (st.isFile()) out.push(relative(base, full).split(sep).join('/'));
-  }
-  return out.sort();
-}
+/** 清单格式。v1 是「代码托管在市场仓库」的旧格式，已废弃。 */
+export const MARKET_FORMAT = 'qqh-market-v2';
 
 /**
- * 目录内容指纹。
- *
- * 为什么不用 zip 的 hash 当指纹：zip 会带时间戳，同一份代码打两次得到的 hash 不同，
- * 无法用来判断「代码有没有被改」。这里改成「按路径排序后逐文件喂进 sha256」，
- * 同样的内容永远得到同样的值，改一个字节就变。
+ * 市场仓库自己的名字特征。
+ * 索引条目里出现它们，说明这条 repo 指向了市场本身——那是自指，
+ * 客户端装下来只会拿到一份清单，永远找不到插件代码。
  */
-export function dirFingerprint(dir) {
-  const h = createHash('sha256');
-  for (const rel of listFiles(dir)) {
-    const buf = readFileSync(join(dir, rel));
-    h.update(rel);
-    h.update('\0');
-    h.update(String(buf.length));
-    h.update('\0');
-    h.update(buf);
+export const SELF_REPO_HINTS = ['qq-hybrid-market'];
+
+export function readJson(file, fallback) {
+  if (!existsSync(file)) {
+    if (fallback !== undefined) return fallback;
+    throw new Error(`文件不存在：${file}`);
   }
-  return h.digest('hex');
-}
-
-/** 目录总字节数。 */
-export function dirBytes(dir) {
-  let n = 0;
-  for (const rel of listFiles(dir)) n += statSync(join(dir, rel)).size;
-  return n;
-}
-
-/** 读 JSON；文件不存在返回 undefined，语法错直接抛（带路径，好定位）。 */
-export function readJson(path) {
-  if (!existsSync(path)) return undefined;
-  const text = readFileSync(path, 'utf8');
+  const text = readFileSync(file, 'utf8');
   try {
     return JSON.parse(text);
   } catch (e) {
-    throw new Error(`${relative(ROOT, path)} 不是合法 JSON：${e.message}`);
+    throw new Error(`JSON 解析失败：${file} —— ${e && e.message ? e.message : String(e)}`);
   }
 }
 
-/**
- * 扫出 plugins/<author>/<id>/ 形态的所有插件目录。
- *
- * 两级目录是刻意的：别人投稿时用他自己的 GitHub 用户名当第一级，
- * 两个人各写一个叫 weather 的插件也不会撞在一起。
- */
-export function findPlugins() {
-  if (!existsSync(PLUGINS_DIR)) return [];
-  const out = [];
-  for (const author of readdirSync(PLUGINS_DIR).sort()) {
-    const authorDir = join(PLUGINS_DIR, author);
-    if (!statSync(authorDir).isDirectory()) continue;
-    for (const id of readdirSync(authorDir).sort()) {
-      const dir = join(authorDir, id);
-      if (!statSync(dir).isDirectory()) continue;
-      out.push({
-        author,
-        id,
-        dir,
-        relPath: `plugins/${author}/${id}`,
-        plugin: readJson(join(dir, 'plugin.json')),
-        market: readJson(join(dir, 'market.json')),
-      });
-    }
-  }
-  return out;
+/** 统一序列化格式：两空格缩进、键序保持传入顺序、结尾一个换行。 */
+export function serialize(data) {
+  return `${JSON.stringify(data, null, 2)}\n`;
 }
 
-/** 取 description 的第一句，给列表卡片用。 */
-export function firstSentence(text, max = 60) {
-  if (!text) return '';
-  const s = String(text).replace(/\s+/g, ' ').trim();
-  const cut = s.split(/(?<=[。！？；!?;])/)[0] ?? s;
-  const v = cut.length > max ? `${cut.slice(0, max)}…` : cut;
-  return v;
+export function writeText(file, text) {
+  writeFileSync(file, text, 'utf8');
+}
+
+/** 本地日期（YYYY-MM-DD）。用本地时区，因为「今天」对维护者来说是本地概念。 */
+export function today() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 export function die(message) {
   console.error(`✗ ${message}`);
-  process.exitCode = 1;
+  process.exit(1);
+}
+
+export function ok(message) {
+  console.log(`✓ ${message}`);
 }

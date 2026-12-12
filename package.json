@@ -1,13 +1,12 @@
 {
   "name": "qq-hybrid-market",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "qq-hybrid 插件市场：索引生成、校验与危险代码扫描",
+  "description": "qq-hybrid 插件市场：只收录索引，插件代码留在作者自己的仓库",
   "scripts": {
     "index": "node scripts/gen-index.mjs",
-    "check": "node scripts/gen-index.mjs --check && node scripts/validate.mjs && node scripts/scan.mjs",
-    "pack": "node scripts/pack.mjs --all",
+    "check": "node scripts/gen-index.mjs --check && node scripts/validate.mjs",
     "test": "npm run check"
   },
   "engines": {
