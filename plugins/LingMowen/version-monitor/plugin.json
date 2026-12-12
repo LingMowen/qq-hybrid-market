@@ -1,0 +1,19 @@
+{
+  "name": "version-monitor",
+  "displayName": "版本监控",
+  "plugin": "版本监控",
+  "version": "0.1.0",
+  "author": "本地",
+  "description": "监控 GitHub 仓库的发布：每 N 分钟拉一次 update.json 与 releases.atom，发现新版本就推到群里（正式版带跳转/下载按钮），群内发「版本」可随时手动查询",
+  "entry": "index.mjs",
+  "defaults": {
+    "owner": "ccch1mneyyy",
+    "repo": "dsh-go",
+    "groupId": "1106748379",
+    "intervalMinutes": 30,
+    "includePrerelease": true,
+    "notifyOnFirstRun": false,
+    "maxNotesChars": 3000,
+    "commands": ["版本", "版本检查", "最新版本"]
+  }
+}

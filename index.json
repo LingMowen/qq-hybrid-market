@@ -1,0 +1,148 @@
+{
+  "format": "qqh-market-v1",
+  "store": "qq-hybrid 插件市场",
+  "notice": "本市场的插件均由社区投稿、经维护者审阅代码后收录。插件是能在你机器上执行的代码，装之前请自己看一眼源码；第三方插件的安全与合规由使用者自行判断。",
+  "plugins": [
+    {
+      "id": "admin-review",
+      "title": "入群审核",
+      "author": "LingMowen",
+      "path": "plugins/LingMowen/admin-review",
+      "version": "0.1.0",
+      "entry": "index.mjs",
+      "summary": "管理员在群里用「审核」指令查看积压的入群申请，按序号同意或拒绝；",
+      "description": "管理员在群里用「审核」指令查看积压的入群申请，按序号同意或拒绝；黑名单与附言关键词命中直接拒，拒绝后私聊告知申请人。指令解析与执行分离，可用 dry-run 离线验证。",
+      "tags": [
+        "入群审核",
+        "群管理",
+        "进群申请"
+      ],
+      "minFramework": "0.1.0",
+      "verified": true,
+      "files": 6,
+      "bytes": 95923,
+      "sha256": "cd80b7609be1ebd85b00897dadef8b05ceda472a11253ab3db9e77d543791d87"
+    },
+    {
+      "id": "auto-approve",
+      "title": "自动审核",
+      "author": "LingMowen",
+      "path": "plugins/LingMowen/auto-approve",
+      "version": "0.1.0",
+      "entry": "index.mjs",
+      "summary": "入群申请、入群邀请、好友申请的可配置自动审核：黑名单与屏蔽词直接拒绝，其余按开关放行并在群里发欢迎语，另带群内管理指令",
+      "description": "入群申请、入群邀请、好友申请的可配置自动审核：黑名单与屏蔽词直接拒绝，其余按开关放行并在群里发欢迎语，另带群内管理指令",
+      "tags": [
+        "入群审核",
+        "自动通过",
+        "群管理"
+      ],
+      "minFramework": "0.1.0",
+      "verified": true,
+      "files": 4,
+      "bytes": 30946,
+      "sha256": "1fa5cf8f502a4b7aeafa3c08129520a209475ee172dac3ef2f0d204f3f4e0863"
+    },
+    {
+      "id": "demo-commands",
+      "title": "指令示例",
+      "author": "LingMowen",
+      "path": "plugins/LingMowen/demo-commands",
+      "version": "0.1.0",
+      "entry": "index.mjs",
+      "summary": "演示怎么在本框架里写插件：收到数字或菜单指令就回一条新内容，不是复读原文",
+      "description": "演示怎么在本框架里写插件：收到数字或菜单指令就回一条新内容，不是复读原文",
+      "tags": [
+        "示例",
+        "指令",
+        "入门"
+      ],
+      "minFramework": "0.1.0",
+      "verified": true,
+      "files": 4,
+      "bytes": 6837,
+      "sha256": "d8bc82c0966726dc6750ba152ec6c4467e5b700f9ce4e263464b8c1cb3cabd95"
+    },
+    {
+      "id": "group-admin",
+      "title": "群聊管理",
+      "author": "LingMowen",
+      "path": "plugins/LingMowen/group-admin",
+      "version": "0.1.0",
+      "entry": "index.mjs",
+      "summary": "群聊管理总成：禁言/踢人/管理位/全体禁言/群名片/头衔指令族，以及 28 项可按群开关的自动动作（入群欢迎、退群通知、…",
+      "description": "群聊管理总成：禁言/踢人/管理位/全体禁言/群名片/头衔指令族，以及 28 项可按群开关的自动动作（入群欢迎、退群通知、违禁检测、刷屏检测、发言统计、消息记录、整点报时、群聊续火等）。官方机器人那条腿只有消息与按钮、没有群事件，所以事件类功能只在 OneBot（普通 QQ 号）在线时生效，插件会在回执里如实说明。",
+      "tags": [
+        "群管理",
+        "禁言",
+        "公告",
+        "关键词"
+      ],
+      "minFramework": "0.2.0",
+      "verified": true,
+      "files": 6,
+      "bytes": 90722,
+      "sha256": "1a898c211c96c1a0bd99b6b33d478c5e48a7bae32615887bc120979e4c4ddea7"
+    },
+    {
+      "id": "self-check",
+      "title": "能力自检",
+      "author": "LingMowen",
+      "path": "plugins/LingMowen/self-check",
+      "version": "0.1.0",
+      "entry": "index.mjs",
+      "summary": "在群里发「自检」逐项调用框架暴露的接口，报告哪些可用、各自耗时，用来确认协议端能力与框架接线是否一致",
+      "description": "在群里发「自检」逐项调用框架暴露的接口，报告哪些可用、各自耗时，用来确认协议端能力与框架接线是否一致",
+      "tags": [
+        "诊断",
+        "自检",
+        "示例"
+      ],
+      "minFramework": "0.1.0",
+      "verified": true,
+      "files": 4,
+      "bytes": 7722,
+      "sha256": "ec5c5a1fccc35832bcfb55a239bcd4eff1b40f3fb032bef17cd7c850105828eb"
+    },
+    {
+      "id": "settings-center",
+      "title": "设置中心",
+      "author": "LingMowen",
+      "path": "plugins/LingMowen/settings-center",
+      "version": "0.1.0",
+      "entry": "index.mjs",
+      "summary": "在群里用按钮浏览并修改其它插件的配置：发「设置」列出所有插件，点按钮进面板，点开关立刻生效",
+      "description": "在群里用按钮浏览并修改其它插件的配置：发「设置」列出所有插件，点按钮进面板，点开关立刻生效",
+      "tags": [
+        "设置",
+        "面板",
+        "管理"
+      ],
+      "minFramework": "0.2.0",
+      "verified": true,
+      "files": 5,
+      "bytes": 65261,
+      "sha256": "0888f4b490fe2670b541a23ebaa184a9f9d71f6f84ce359e4aeb3f8ce8142f36"
+    },
+    {
+      "id": "version-monitor",
+      "title": "版本监控",
+      "author": "LingMowen",
+      "path": "plugins/LingMowen/version-monitor",
+      "version": "0.1.0",
+      "entry": "index.mjs",
+      "summary": "监控 GitHub 仓库的发布：每 N 分钟拉一次 update.json 与 releases.atom，发现新版本就…",
+      "description": "监控 GitHub 仓库的发布：每 N 分钟拉一次 update.json 与 releases.atom，发现新版本就推到群里（正式版带跳转/下载按钮），群内发「版本」可随时手动查询",
+      "tags": [
+        "版本监控",
+        "订阅",
+        "更新通知"
+      ],
+      "minFramework": "0.2.0",
+      "verified": true,
+      "files": 5,
+      "bytes": 135912,
+      "sha256": "8c11a32eba78f84ebca4a95fc3253f7db6812dfab393c2d1954e8780b629e180"
+    }
+  ]
+}

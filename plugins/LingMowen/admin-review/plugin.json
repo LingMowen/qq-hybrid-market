@@ -1,0 +1,24 @@
+{
+  "name": "admin-review",
+  "displayName": "入群审核",
+  "plugin": "入群审核",
+  "version": "0.1.0",
+  "author": "本地",
+  "description": "管理员在群里用「审核」指令查看积压的入群申请，按序号同意或拒绝；黑名单与附言关键词命中直接拒，拒绝后私聊告知申请人。指令解析与执行分离，可用 dry-run 离线验证。",
+  "entry": "index.mjs",
+  "defaults": {
+    "commandPrefix": "",
+    "blacklistUserIds": "",
+    "blockedKeywords": "",
+    "extraAdminUserIds": "",
+    "maxListCount": 20,
+    "snapshotTtlSec": 120,
+    "autoRejectOnRequest": true,
+    "approveReason": "管理员审核通过",
+    "rejectReason": "管理员审核未通过",
+    "rejectNotifyTemplate": "你在「{groupName}」的入群申请未通过。\n理由：{reason}\n如认为有误，请联系群管理员。",
+    "inviteRejectNotifyTemplate": "你邀请他人加入「{groupName}」的请求未通过。\n理由：{reason}",
+    "notifyOnApprove": false,
+    "approveNotifyTemplate": "你加入「{groupName}」的申请已通过，欢迎。"
+  }
+}

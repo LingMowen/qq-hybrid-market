@@ -1,0 +1,50 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/LingMowen/qq-hybrid-market/schema/plugin.schema.json",
+  "title": "qq-hybrid 插件的 plugin.json",
+  "description": "框架读取的插件元信息。name 必须与插件所在目录名一致。",
+  "type": "object",
+  "required": ["name", "version", "description"],
+  "properties": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$",
+      "description": "插件 id，小写字母数字与连字符，2-40 位。必须等于目录名。"
+    },
+    "displayName": {
+      "type": "string",
+      "maxLength": 40,
+      "description": "给人看的中文名，设置中心和市场列表都用它。"
+    },
+    "plugin": {
+      "type": "string",
+      "maxLength": 40,
+      "description": "旧字段，作用同 displayName；两个都写时以 displayName 优先。"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$",
+      "description": "语义化版本。改代码就要动它，否则已安装的用户不会更新。"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 500,
+      "description": "一句话说明用途，市场列表显示第一句。"
+    },
+    "entry": {
+      "type": "string",
+      "default": "index.mjs",
+      "description": "入口文件，相对插件目录。"
+    },
+    "author": {
+      "type": "string",
+      "maxLength": 60,
+      "description": "作者署名，纯展示用；权限以目录名和 PR 作者为准。"
+    },
+    "defaults": {
+      "type": "object",
+      "description": "默认配置。用户可在「设置中心」里覆盖，键名建议用中文，方便非技术用户认。"
+    }
+  },
+  "additionalProperties": true
+}

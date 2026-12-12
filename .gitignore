@@ -1,0 +1,8 @@
+# 打包产物（node scripts/pack.mjs 生成）
+dist/
+
+# 依赖（本仓库的脚本零依赖，不该出现）
+node_modules/
+
+.DS_Store
+Thumbs.db
